@@ -322,11 +322,11 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16f), dp(10f), dp(16f), dp(12f))
         }
-        // Three spaced zones: version at start, "Created by" centered, contact at end.
+        // Three zones: version at start side, contact pill centered,
+        // "Created by FZA3HA" at the end side.
         footer.addView(label("skyV v2.0.0", 11f, color(pal.muted)))
-        val createdLbl = label("Created by FZA3HA", 11f, color(pal.muted))
-        createdLbl.gravity = Gravity.CENTER
-        footer.addView(createdLbl, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val contactCenter = android.widget.FrameLayout(this)
+        footer.addView(contactCenter, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         contactBtn = TextView(this)
         contactBtn.text = s("تواصل مع المطور", "Contact the developer")
         contactBtn.textSize = 13f; contactBtn.typeface = Typeface.DEFAULT_BOLD
@@ -341,7 +341,11 @@ class MainActivity : Activity() {
             if (e.action == MotionEvent.ACTION_UP) openContact()
             true
         }
-        footer.addView(contactBtn)
+        contactBtn.layoutParams = android.widget.FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER
+        )
+        contactCenter.addView(contactBtn)
+        footer.addView(label("Created by FZA3HA", 11f, color(pal.muted)))
         root.addView(footer)
         return root
     }
