@@ -141,14 +141,25 @@ class MainActivity : Activity() {
     }
 
     private fun buildUi(): View {
-        // Transparent background: phone wallpaper shows through behind the
-        // opaque cards (same idea as the flat desktop backdrop, but glassy).
+        // Translucent background tinted with the mode's BG: wallpaper hints
+        // through (glassy, like desktop) while text stays readable in BOTH
+        // modes. Fully transparent broke light mode (dark text on wallpaper).
         window.decorView.setBackgroundColor(Color.TRANSPARENT)
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= 30) {
+            val mask = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            window.insetsController?.setSystemBarsAppearance(
+                if (prefs.themeMode == "light") mask else 0, mask
+            )
+        }
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
-        root.setBackgroundColor(Color.TRANSPARENT)
+        // Explicit direction for EVERYTHING: Arabic RTL (right-to-left),
+        // English LTR (left-to-right), regardless of device locale quirks.
+        root.layoutDirection = if (lang == "ar") View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+        root.setBackgroundColor(translucent(pal.bg, 205))
 
         // ---- header
         val header = LinearLayout(this)
@@ -158,12 +169,15 @@ class MainActivity : Activity() {
         val logo = ImageView(this)
         logo.setImageResource(R.drawable.logo)
         logo.contentDescription = "skyV"
-        logo.layoutParams = LinearLayout.LayoutParams(dp(42f), dp(42f)).apply { setMargins(0, 0, dp(10f), 0) }
+        logo.layoutParams = LinearLayout.LayoutParams(dp(42f), dp(42f)).apply { marginEnd = dp(10f) }
         header.addView(logo)
 
         val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         titles.addView(label("skyV", 24f, color(pal.text), bold = true))
-        titles.addView(label(s("تحميل وتحويل الوسائط — باحترافية", "Media downloader & converter"), 12f, color(pal.muted)))
+        val subtitle = label(s("تحميل وتحويل الوسائط — باحترافية", "Media downloader & converter"), 12f, color(pal.muted))
+        subtitle.maxLines = 1
+        subtitle.ellipsize = android.text.TextUtils.TruncateAt.END
+        titles.addView(subtitle)
         header.addView(titles, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
         langBtn = pillButton(if (lang == "ar") "EN" else "عربي", color(pal.btn), color(pal.text), 13f)
@@ -283,7 +297,9 @@ class MainActivity : Activity() {
 
         // ---- queue header
         val qHead = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        qHead.addView(label(s("قائمة التحميل", "Download Queue"), 20f, color(pal.text), bold = true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val qTitle = label(s("قائمة التحميل", "Download Queue"), 20f, color(pal.text), bold = true)
+        qTitle.maxLines = 1
+        qHead.addView(qTitle, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         countsLbl = label("", 12f, color(pal.muted))
         qHead.addView(countsLbl)
         content.addView(qHead)
@@ -352,7 +368,14 @@ class MainActivity : Activity() {
         qualities = list
         if (!::qualitySpinner.isInitialized) return
         val labels = list.map { if (it == 0) s("أعلى جودة متاحة", "Best available") else "${it}p" }
-        val adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, labels)
+        val textCol = color(pal.text)
+        val adapter = object : ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, labels) {
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val v = super.getView(position, convertView, parent)
+                (v as? TextView)?.setTextColor(textCol)
+                return v
+            }
+        }
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
         qualitySpinner.adapter = adapter
         if (selectedIndex in list.indices) qualitySpinner.setSelection(selectedIndex)

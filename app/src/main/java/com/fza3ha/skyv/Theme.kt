@@ -28,6 +28,12 @@ object Palettes {
 
 fun color(hex: String): Int = Color.parseColor(hex)
 
+/** Pal.bg at [alpha] opacity: wallpaper hints through but text stays readable in both modes. */
+fun translucent(hex: String, alpha: Int = 205): Int {
+    val c = Color.parseColor(hex)
+    return Color.argb(alpha, Color.red(c), Color.green(c), Color.blue(c))
+}
+
 fun Context.dp(v: Float): Int =
     TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, resources.displayMetrics).toInt()
 
