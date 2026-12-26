@@ -11,7 +11,7 @@ android {
         applicationId = "com.fza3ha.skyv"
         minSdk = 29
         targetSdk = 34
-        versionCode = 20002
+        versionCode = 20003
         versionName = "2.0.0"
     }
 

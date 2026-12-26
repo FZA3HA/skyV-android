@@ -322,7 +322,11 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16f), dp(10f), dp(16f), dp(12f))
         }
-        footer.addView(label("skyV v2.0.0  ·  Created by FZA3HA", 11f, color(pal.muted)), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        // Three spaced zones: version at start, "Created by" centered, contact at end.
+        footer.addView(label("skyV v2.0.0", 11f, color(pal.muted)))
+        val createdLbl = label("Created by FZA3HA", 11f, color(pal.muted))
+        createdLbl.gravity = Gravity.CENTER
+        footer.addView(createdLbl, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         contactBtn = TextView(this)
         contactBtn.text = s("تواصل مع المطور", "Contact the developer")
         contactBtn.textSize = 13f; contactBtn.typeface = Typeface.DEFAULT_BOLD
