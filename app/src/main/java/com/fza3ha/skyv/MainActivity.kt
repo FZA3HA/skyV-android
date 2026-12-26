@@ -67,6 +67,11 @@ class MainActivity : Activity() {
     private lateinit var themeBtn: Button
     private lateinit var langBtn: Button
     private lateinit var contactBtn: TextView
+    private lateinit var updateBtn: Button
+    private var updBlocked: Boolean = false
+    private var updLatest: String = ""
+    private var updUrl: String? = null
+    private var updEpoch: Long = 0L
 
     private data class Card(val root: LinearLayout, val status: TextView, val pct: TextView,
                             val bar: ProgressBar, val action: Button, val cancel: Button, val badge: TextView)
@@ -186,6 +191,14 @@ class MainActivity : Activity() {
             recreate()
         }
         header.addView(langBtn)
+
+        // Update icon next to the language button: hidden until an update
+        // is available (see checkForUpdate), then tappable to update.
+        updateBtn = pillButton("⬇", color(pal.accent), color(pal.onAccent), 16f)
+        updateBtn.layoutParams = LinearLayout.LayoutParams(dp(48f), dp(40f)).apply { marginStart = dp(8f) }
+        updateBtn.visibility = View.GONE
+        updateBtn.setOnClickListener { showUpdatePrompt() }
+        header.addView(updateBtn)
 
         themeBtn = pillButton(if (prefs.themeMode == "light") "☾" else "☀", color(pal.btn), color(pal.accent), 16f)
         themeBtn.layoutParams = LinearLayout.LayoutParams(dp(48f), dp(40f)).apply { setMargins(dp(8f), 0, 0, 0) }
@@ -453,6 +466,11 @@ class MainActivity : Activity() {
     }
 
     private fun addToQueue() {
+        if (updBlocked) {
+            setMsg(s("التحميل والتحويل متوقفان — حدّث التطبيق أولًا (الأيقونة فوق).", "Downloads and conversions are blocked — update the app first (icon above)."), color(pal.red))
+            showUpdatePrompt()
+            return
+        }
         if (mode == Kind.CONVERT) {
             val uri = localUri ?: run { setMsg(s("اختر ملف فيديو موجودًا أولًا", "Choose a video file first")); return }
             val name = displayName(uri)?.substringBeforeLast('.', "video") ?: "video"
@@ -734,23 +752,45 @@ class MainActivity : Activity() {
                 val assetNewer = assetEpoch > pkgInfo.lastUpdateTime && assetEpoch != seen && assetEpoch > 0L
                 if (!newer && !assetNewer) return@Thread
                 val downloadUrl = assetUrl ?: rel.optString("html_url")
+                // Blocked only when this asset is NEWER than the one already
+                // declined (seen > 0): the user skipped one update and yet
+                // another arrived, so downloads/conversions stop until updated.
+                val blocked = assetEpoch > seen && seen > 0L && assetEpoch > pkgInfo.lastUpdateTime
                 mainHandler.post {
-                    AlertDialog.Builder(this)
-                        .setTitle(s("تحديث skyV", "skyV update"))
-                        .setMessage(s("يوجد تحديث جديد ($latest) متاح.\nهل تريد تنزيله وتثبيته الآن؟", "A new update ($latest) is available.\nDownload and install it now?"))
-                        .setPositiveButton(s("تنزيل وتثبيت", "Download & install")) { _, _ ->
-                            sp.edit().putLong("upd_seen", assetEpoch).apply()
-                            if (assetUrl != null) downloadUpdateApk(assetUrl) else {
-                                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl))) } catch (_: Exception) {}
-                            }
-                        }
-                        .setNegativeButton(s("لاحقًا", "Later")) { _, _ ->
-                            sp.edit().putLong("upd_seen", assetEpoch).apply()
-                        }
-                        .show()
+                    updLatest = latest; updUrl = downloadUrl; updEpoch = assetEpoch
+                    updBlocked = blocked
+                    if (::updateBtn.isInitialized) updateBtn.visibility = View.VISIBLE
+                    showUpdatePrompt()
                 }
             } catch (_: Exception) { /* offline etc: silent, like desktop check */ }
         }.start()
+    }
+
+    private fun showUpdatePrompt() {
+        if (updUrl == null && updLatest.isBlank()) return
+        val sp = getSharedPreferences("skyV", MODE_PRIVATE)
+        val blocked = updBlocked
+        val message = if (blocked) {
+            s("يوجد تحديث أحدث على الجهاز. التحميل والتحويل متوقفان حتى تحديث التطبيق.\nهل تريد التحديث الآن؟",
+              "A newer update is available. Downloads and conversions are paused until you update the app.\nUpdate now?")
+        } else {
+            s("يوجد تحديث جديد ($updLatest) متاح.\nهل تريد تنزيله وتثبيته الآن؟",
+              "A new update ($updLatest) is available.\nDownload and install it now?")
+        }
+        AlertDialog.Builder(this)
+            .setTitle(s("تحديث skyV", "skyV update"))
+            .setMessage(message)
+            .setPositiveButton(s("تنزيل وتثبيت", "Download & install")) { _, _ ->
+                if (updEpoch > 0L) sp.edit().putLong("upd_seen", updEpoch).apply()
+                val u = updUrl
+                if (u != null) downloadUpdateApk(u)
+            }
+            .setNegativeButton(s("لاحقًا", "Later")) { _, _ ->
+                // Remember this generation only when not blocked; a newer
+                // asset later re-prompts and then blocks until updated.
+                if (!blocked && updEpoch > 0L) sp.edit().putLong("upd_seen", updEpoch).apply()
+            }
+            .show()
     }
 
     private fun parseIso(iso: String): Long {
