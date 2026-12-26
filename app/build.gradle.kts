@@ -11,7 +11,7 @@ android {
         applicationId = "com.fza3ha.skyv"
         minSdk = 29
         targetSdk = 34
-        versionCode = 20000
+        versionCode = 20001
         versionName = "2.0.0"
     }
 
@@ -28,7 +28,14 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    buildFeatures {
+        buildConfig = true
+    }
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
+}
+
+dependencies {
+    implementation("androidx.core:core-ktx:1.13.1")
 }

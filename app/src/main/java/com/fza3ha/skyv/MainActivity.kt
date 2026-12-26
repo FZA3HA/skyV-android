@@ -673,7 +673,8 @@ class MainActivity : Activity() {
                 val body = c.inputStream.bufferedReader().readText()
                 val rel = JSONObject(body)
                 val latest = rel.optString("tag_name").removePrefix("skyV_v").removePrefix("v")
-                val current = packageManager.getPackageInfo(packageName, 0).versionName ?: "0.0.0"
+                val pkgInfo = packageManager.getPackageInfo(packageName, 0)
+                val current = pkgInfo.versionName ?: "0.0.0"
                 fun key(v: String) = v.split('.').map { it.toIntOrNull() ?: 0 }
                 val a = key(latest); val b = key(current)
                 var newer = false
@@ -681,20 +682,120 @@ class MainActivity : Activity() {
                     val x = a.getOrElse(i) { 0 }; val y = b.getOrElse(i) { 0 }
                     if (x != y) { newer = x > y; break }
                 }
-                if (!newer) return@Thread
-                val url = rel.optString("html_url")
+                // Also treat a replaced release asset as an update: our published
+                // builds keep versionName 2.0.0, so compare asset updated_at with
+                // the installed package's last-update time (and a seen marker).
+                var assetUrl: String? = null
+                var assetEpoch = 0L
+                val assets = rel.optJSONArray("assets")
+                if (assets != null) {
+                    for (i in 0 until assets.length()) {
+                        val asset = assets.optJSONObject(i) ?: continue
+                        if (asset.optString("name").equals("skyV.apk", ignoreCase = true)) {
+                            assetUrl = asset.optString("browser_download_url").takeIf { it.isNotBlank() }
+                            assetEpoch = parseIso(asset.optString("updated_at"))
+                            break
+                        }
+                    }
+                }
+                val sp = getSharedPreferences("skyV", MODE_PRIVATE)
+                val seen = sp.getLong("upd_seen", 0L)
+                val assetNewer = assetEpoch > pkgInfo.lastUpdateTime && assetEpoch != seen && assetEpoch > 0L
+                if (!newer && !assetNewer) return@Thread
+                val downloadUrl = assetUrl ?: rel.optString("html_url")
                 mainHandler.post {
                     AlertDialog.Builder(this)
                         .setTitle(s("تحديث skyV", "skyV update"))
-                        .setMessage(s("يوجد إصدار جديد ($latest) متاح.\nهل تريد فتح صفحة التنزيل؟", "A new version ($latest) is available.\nOpen the download page?"))
-                        .setPositiveButton(s("تنزيل", "Download")) { _, _ ->
-                            try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Exception) {}
+                        .setMessage(s("يوجد تحديث جديد ($latest) متاح.\nهل تريد تنزيله وتثبيته الآن؟", "A new update ($latest) is available.\nDownload and install it now?"))
+                        .setPositiveButton(s("تنزيل وتثبيت", "Download & install")) { _, _ ->
+                            sp.edit().putLong("upd_seen", assetEpoch).apply()
+                            if (assetUrl != null) downloadUpdateApk(assetUrl) else {
+                                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl))) } catch (_: Exception) {}
+                            }
                         }
-                        .setNegativeButton(s("لاحقًا", "Later"), null)
+                        .setNegativeButton(s("لاحقًا", "Later")) { _, _ ->
+                            sp.edit().putLong("upd_seen", assetEpoch).apply()
+                        }
                         .show()
                 }
             } catch (_: Exception) { /* offline etc: silent, like desktop check */ }
         }.start()
+    }
+
+    private fun parseIso(iso: String): Long {
+        if (iso.isBlank()) return 0L
+        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
+        fmt.timeZone = java.util.TimeZone.getTimeZone("UTC")
+        return try { fmt.parse(iso)?.time ?: 0L } catch (_: Exception) { 0L }
+    }
+
+    private fun downloadUpdateApk(url: String) {
+        val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
+        bar.max = 100
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(s("جاري تنزيل التحديث...", "Downloading update..."))
+            .setView(bar)
+            .setCancelable(false)
+            .create()
+        dialog.show()
+        Thread {
+            try {
+                val dir = java.io.File(cacheDir, "updates").apply { mkdirs() }
+                val outFile = java.io.File(dir, "skyv-update.apk")
+                val conn = URL(url).openConnection() as HttpURLConnection
+                conn.instanceFollowRedirects = true
+                conn.connectTimeout = 20000; conn.readTimeout = 60000
+                conn.setRequestProperty("User-Agent", "skyV-android")
+                if (conn.responseCode != 200) throw IllegalStateException("http_" + conn.responseCode)
+                val total = conn.contentLengthLong
+                var done = 0L
+                conn.inputStream.use { input ->
+                    outFile.outputStream().use { out ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            out.write(buf, 0, n); done += n
+                            if (total > 0) {
+                                val pct = (done * 100 / total).toInt()
+                                mainHandler.post { bar.progress = pct }
+                            }
+                        }
+                    }
+                }
+                conn.disconnect()
+                mainHandler.post {
+                    dialog.dismiss()
+                    openApkInstaller(outFile)
+                }
+            } catch (e: Exception) {
+                mainHandler.post {
+                    dialog.dismiss()
+                    Toast.makeText(this, s("تعذر تنزيل التحديث", "Could not download the update"), Toast.LENGTH_LONG).show()
+                    try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/FZA3HA/skyV-android/releases/latest"))) } catch (_: Exception) {}
+                }
+            }
+        }.start()
+    }
+
+    private fun openApkInstaller(apk: java.io.File) {
+        try {
+            if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+                val settings = Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:" + packageName))
+                startActivity(settings)
+                Toast.makeText(this, s("فعّل «التثبيت من مصادر غير معروفة» وبعدين ارجع للتحديث", "Allow installs from unknown sources, then retry the update"), Toast.LENGTH_LONG).show()
+                return
+            }
+            val uri = androidx.core.content.FileProvider.getUriForFile(this, "com.fza3ha.skyv.provider", apk)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(intent)
+        } catch (_: Exception) {
+            Toast.makeText(this, s("تعذر فتح مثبّت التحديث", "Could not open the installer"), Toast.LENGTH_LONG).show()
+        }
     }
 
     companion object { private const val REQ_PICK = 42 }
