@@ -26,6 +26,7 @@ import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
@@ -149,6 +150,12 @@ class MainActivity : Activity() {
         header.orientation = LinearLayout.HORIZONTAL
         header.gravity = Gravity.CENTER_VERTICAL
         header.setPadding(dp(16f), dp(14f), dp(16f), dp(10f))
+        val logo = ImageView(this)
+        logo.setImageResource(R.drawable.logo)
+        logo.contentDescription = "skyV"
+        logo.layoutParams = LinearLayout.LayoutParams(dp(42f), dp(42f)).apply { setMargins(0, 0, dp(10f), 0) }
+        header.addView(logo)
+
         val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         titles.addView(label("skyV", 24f, color(pal.text), bold = true))
         titles.addView(label(s("تحميل وتحويل الوسائط — باحترافية", "Media downloader & converter"), 12f, color(pal.muted)))
