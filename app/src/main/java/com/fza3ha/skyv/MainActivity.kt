@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
@@ -140,10 +141,14 @@ class MainActivity : Activity() {
     }
 
     private fun buildUi(): View {
-        window.decorView.setBackgroundColor(color(pal.bg))
+        // Transparent background: phone wallpaper shows through behind the
+        // opaque cards (same idea as the flat desktop backdrop, but glassy).
+        window.decorView.setBackgroundColor(Color.TRANSPARENT)
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
-        root.setBackgroundColor(color(pal.bg))
+        root.setBackgroundColor(Color.TRANSPARENT)
 
         // ---- header
         val header = LinearLayout(this)
